@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api", "destination": "https://tamaksave-bishkek.normalcurio5.chatgpt.site/api" }
+  ],
+  "headers": [
+    { "source": "/api", "headers": [
+      { "key": "Cache-Control", "value": "private, no-store" }
+    ] }
+  ]
+}
