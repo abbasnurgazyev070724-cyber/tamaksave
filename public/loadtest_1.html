@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tamaksave — проверка нагрузки</title>
+<style>
+@font-face{font-family:Manrope;src:url(manrope-cyrillic-wght-normal.woff2) format("woff2");unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;font-weight:200 800}
+@font-face{font-family:Manrope;src:url(manrope-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122;font-weight:200 800}
+:root{--green:#104936;--ink:#14261f;--orange:#e2803f;--light-orange:#f2a46c;--bg:#fbf8f3;--line:#e3ddd2;--muted:#5d6b64;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Manrope,system-ui,sans-serif;line-height:1.5}
+main{max-width:900px;margin:0 auto;padding:24px 20px 48px}
+.logo{font-weight:800;font-size:28px;letter-spacing:-.03em;color:var(--green)}
+.logo span{color:var(--orange)}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;letter-spacing:-.02em;margin:20px 0 8px}
+.lead{margin:0 0 24px;color:var(--muted);max-width:60ch}
+.controls{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;margin-bottom:20px}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+input[type=range]{width:240px;accent-color:var(--green)}
+select,input[type=text]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+button{font:inherit;font-weight:700;padding:12px 28px;border:0;border-radius:999px;background:var(--green);color:#fff;cursor:pointer}
+button.stop{background:var(--orange)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+details{margin-bottom:20px;font-size:14px;color:var(--muted)}
+details input{width:100%;margin-top:8px}
+.panel{background:var(--green);color:#fff;border-radius:24px;padding:24px}
+.big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.big b{font-size:clamp(56px,12vw,96px);line-height:1;letter-spacing:-.04em;font-weight:800}
+.big span{font-size:18px;opacity:.85}
+canvas{display:block;width:100%;height:240px;margin-top:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;opacity:.9;margin-top:8px}
+.legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:24px 0}
+.stats div{padding:4px 16px;border-left:1px solid var(--line)}
+.stats div:first-child{border-left:0;padding-left:0}
+.stats b{display:block;font-size:28px;letter-spacing:-.02em}
+.stats span{font-size:13px;color:var(--muted)}
+#verdict{font-size:18px;font-weight:600;min-height:3em}
+#verdict.bad{color:var(--bad)}
+.note{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <div class="logo">tamak<span>save</span></div>
+  <h1>Сколько человек одновременно выдержит приложение</h1>
+  <p class="lead">Каждый виртуальный пользователь раз в секунду запрашивает каталог заведений, как это делает настоящее приложение. Смотрите, как меняется скорость ответа, пока людей становится больше.</p>
+
+  <div class="controls">
+    <div>
+      <label for="users">Пользователей: <output id="usersOut">50</output></label>
+      <input id="users" type="range" min="5" max="150" step="5" value="50">
+    </div>
+    <div>
+      <label for="dur">Длительность</label>
+      <select id="dur"><option value="10">10 секунд</option><option value="20" selected>20 секунд</option><option value="30">30 секунд</option></select>
+    </div>
+    <button id="go" type="button">Запустить</button>
+  </div>
+  <details>
+    <summary>Адрес запроса</summary>
+    <input id="url" type="text" value="/api?seller=-1" aria-label="Адрес запроса">
+  </details>
+
+  <section class="panel" aria-label="Живой график">
+    <div class="big"><b id="big">0</b><span>пользователей одновременно</span></div>
+    <canvas id="chart" role="img" aria-label="График времени ответа и числа пользователей"></canvas>
+    <div class="legend">
+      <span><i style="background:#fff"></i>типичный ответ</span>
+      <span><i style="background:var(--light-orange)"></i>95% ответов быстрее этого значения</span>
+      <span><i style="background:rgba(255,255,255,.3);height:10px"></i>число пользователей</span>
+    </div>
+  </section>
+
+  <div class="stats">
+    <div><b id="sRps">0</b><span>запросов в секунду</span></div>
+    <div><b id="sOk">0%</b><span>успешных ответов</span></div>
+    <div><b id="sP50">0 мс</b><span>типичный ответ</span></div>
+    <div><b id="sP95">0 мс</b><span>95% быстрее</span></div>
+    <div><b id="sAll">0</b><span>всего запросов</span></div>
+  </div>
+
+  <p id="verdict" role="status" aria-live="polite"></p>
+  <p class="note">Тест только читает данные (GET) и не создаёт заказов. Нагрузка идёт с этого устройства, поэтому цифры показывают работу сервера из вашей сети.</p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const pct = (a, p) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+const fmt = n => Math.round(n).toLocaleString("ru-RU");
+let run = null;
+
+$("#users").addEventListener("input", e => { $("#usersOut").textContent = e.target.value; });
+$("#go").addEventListener("click", () => run ? finish(run, "Остановлено вручную.") : start());
+
+function start() {
+  if (location.protocol === "file:") {
+    $("#verdict").className = "bad";
+    $("#verdict").textContent = "Страница открыта как файл. Откройте её с сайта после деплоя или запустите node start.mjs и откройте адрес из README.";
+    return;
+  }
+  const st = {
+    users: +$("#users").value, dur: +$("#dur").value * 1000, url: $("#url").value.trim(),
+    t0: performance.now(), active: 0, ok: 0, fail: 0, lat: [], win: [], winFail: 0,
+    series: [], peak: 0, stop: false, ctrl: new AbortController()
+  };
+  run = st;
+  $("#go").textContent = "Остановить"; $("#go").className = "stop";
+  $("#verdict").className = ""; $("#verdict").textContent = "Идёт проверка…";
+  const ramp = st.dur * 0.3;
+  for (let i = 0; i < st.users; i++) setTimeout(() => user(st), ramp * i / st.users);
+  st.timer = setInterval(() => tick(st), 1000);
+}
+
+async function user(st) {
+  if (st.stop) return;
+  st.active++; st.peak = Math.max(st.peak, st.active);
+  while (!st.stop) {
+    const a = performance.now();
+    try {
+      const r = await fetch(st.url, { cache: "no-store", signal: st.ctrl.signal });
+      await r.arrayBuffer();
+      if (st.stop) break;
+      const ms = performance.now() - a;
+      if (r.ok) { st.ok++; st.lat.push(ms); st.win.push(ms); } else { st.fail++; st.winFail++; }
+    } catch (e) {
+      if (st.stop) break;
+      st.fail++; st.winFail++;
+    }
+    await new Promise(r => setTimeout(r, 800 + Math.random() * 600));
+  }
+  st.active--;
+}
+
+function tick(st) {
+  const t = (performance.now() - st.t0) / 1000;
+  const p = { t, p50: pct(st.win, .5), p95: pct(st.win, .95), rps: st.win.length + st.winFail, active: st.active };
+  st.series.push(p); st.win = []; st.winFail = 0;
+  const total = st.ok + st.fail;
+  $("#big").textContent = st.active;
+  $("#sRps").textContent = fmt(p.rps);
+  $("#sOk").textContent = total ? Math.round(st.ok / total * 100) + "%" : "0%";
+  $("#sP50").textContent = fmt(p.p50) + " мс";
+  $("#sP95").textContent = fmt(p.p95) + " мс";
+  $("#sAll").textContent = fmt(total);
+  draw(st);
+  if (st.fail >= 10 && st.fail / total > 0.2) return finish(st, "Остановлено: больше 20% запросов завершились ошибкой.", true);
+  if (t * 1000 >= st.dur) finish(st);
+}
+
+function finish(st, reason, bad) {
+  if (st.stop) return;
+  st.stop = true; st.ctrl.abort(); clearInterval(st.timer); run = null;
+  $("#go").textContent = "Запустить"; $("#go").className = "";
+  const total = st.ok + st.fail, errPct = total ? st.fail / total * 100 : 0;
+  const p95 = pct(st.lat, .95), p50 = pct(st.lat, .5);
+  const v = $("#verdict");
+  if (!total) { v.className = "bad"; v.textContent = reason || "Нет ответов от сервера."; return; }
+  const good = !bad && errPct < 1 && p95 < 800;
+  v.className = good ? "" : "bad";
+  v.textContent = (reason ? reason + " " : "") + (good
+    ? `Выдержало ${st.peak} пользователей одновременно: ошибок ${errPct.toFixed(1)}%, типичный ответ ${fmt(p50)} мс, 95% быстрее ${fmt(p95)} мс.`
+    : `При ${st.peak} пользователях: ошибок ${errPct.toFixed(1)}%, 95% ответов быстрее ${fmt(p95)} мс. Это предел для текущей настройки.`);
+}
+
+function draw(st) {
+  const c = $("#chart"), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext("2d"); x.scale(dpr, dpr);
+  const L = 56, B = 22, T = 10, R = 8, W = w - L - R, H = h - T - B, D = st.dur / 1000, S = st.series;
+  const maxMs = Math.max(300, ...S.map(p => p.p95)) * 1.15;
+  const X = t => L + W * Math.min(t, D) / D, Y = v => T + H * (1 - v / maxMs), U = v => T + H * (1 - v / st.users);
+  x.font = "12px Manrope, system-ui, sans-serif"; x.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = maxMs * i / 4, y = Y(v);
+    x.strokeStyle = "rgba(255,255,255,.12)"; x.beginPath(); x.moveTo(L, y); x.lineTo(w - R, y); x.stroke();
+    x.fillStyle = "rgba(255,255,255,.7)"; x.fillText(Math.round(v) + " мс", 2, y + 4);
+  }
+  x.fillText("0 с", L, h - 5); x.fillText(D + " с", w - R - 28, h - 5);
+  if (!S.length) return;
+  x.beginPath(); x.moveTo(X(S[0].t), U(0));
+  S.forEach(p => x.lineTo(X(p.t), U(p.active)));
+  x.lineTo(X(S[S.length - 1].t), U(0)); x.closePath();
+  x.fillStyle = "rgba(255,255,255,.16)"; x.fill();
+  const line = (key, color) => {
+    x.beginPath(); x.strokeStyle = color; x.lineWidth = 2.5; x.lineJoin = "round";
+    S.forEach((p, i) => i ? x.lineTo(X(p.t), Y(p[key])) : x.moveTo(X(p.t), Y(p[key]))); x.stroke();
+  };
+  line("p95", "#f2a46c"); line("p50", "#ffffff");
+}
+</script>
+</body>
+</html>
